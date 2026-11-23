@@ -89,14 +89,13 @@ services:
     image: "mariadb:10.6"
     container_name: "webdiplomacy-db"
     restart: always
-    working_dir: /application
     environment:
       - MYSQL_ROOT_PASSWORD=mypassword123
       - MYSQL_DATABASE=webdiplomacy
       - MYSQL_USER=webdiplomacy
       - MYSQL_PASSWORD=mypassword123
-    volumes:
-      - "./:/application"
+    # No source mount: the database never reads the checkout, and shouldn't be able to write to it.
+    #
     # The database lives in the container, with no volume behind it, so deleting this container
     # throws the dev database away and the next start installs a fresh one. php-fpm notices an
     # empty database within a minute and reinstalls, so this container can be recreated alone.

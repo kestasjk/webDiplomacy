@@ -33,6 +33,15 @@ webDiplomacy is a web-based Diplomacy game platform built with PHP and MySQL, fe
 
 ### PHP Backend
 - **Setup**: Use Docker with `docker-compose up -d` for development
+  - On kestasjk's machine the dev stack runs under rootless Podman (since 2026-11-22): use
+    `podman compose --profile core up -d`, `podman compose logs -f php-fpm`, `podman exec ...`;
+    `docker` no longer sees these containers. `.env` (not in git) adds the untracked
+    `docker-compose.podman.yml`, which gives the uid-1000 services `userns_mode: keep-id`.
+    Run PHP in the container as `podman exec -u www-data webdiplomacy-php-fpm-1 php ...`: a container's
+    root is kestasjk on the host, so files a root run creates under `cache/` or `variants/*/cache/`
+    can't be changed by php-fpm's www-data (host uid 100032), which then fails with "Couldn't make
+    cache directory". Give such files back with `podman unshare chown -R 33:33 <path>`. After a reboot
+    the containers in `~/.config/podman-autostart` come back by themselves (lingering is on).
 - **Database**: Install using `install/FullInstall/fullInstall.sql`
 - **Configuration**: Copy `config.sample.php` to `config.php`
 - **Dependencies**: Run `composer update` to install PHP dependencies
