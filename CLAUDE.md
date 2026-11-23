@@ -40,8 +40,9 @@ webDiplomacy is a web-based Diplomacy game platform built with PHP and MySQL, fe
     Run PHP in the container as `podman exec -u www-data webdiplomacy-php-fpm-1 php ...`: a container's
     root is kestasjk on the host, so files a root run creates under `cache/` or `variants/*/cache/`
     can't be changed by php-fpm's www-data (host uid 100032), which then fails with "Couldn't make
-    cache directory". Give such files back with `podman unshare chown -R 33:33 <path>`. After a reboot
-    the containers in `~/.config/podman-autostart` come back by themselves (lingering is on).
+    cache directory". Give such files back with `podman unshare chown -R 33:33 <path>`. The dev
+    containers are started by hand only: they aren't in `~/.config/podman-autostart`, so they stay
+    down after a reboot until `podman compose --profile core up -d`.
 - **Database**: Install using `install/FullInstall/fullInstall.sql`
 - **Configuration**: Copy `config.sample.php` to `config.php`
 - **Dependencies**: Run `composer update` to install PHP dependencies
