@@ -2614,3 +2614,10 @@ ALTER TABLE `wD_TournamentScoring` MODIFY `round` tinyint(3) unsigned NOT NULL, 
 ALTER TABLE `wD_Backup_Games` ADD PRIMARY KEY (`id`);
 
 UPDATE `wD_Misc` SET `value` = '185' WHERE `name` = 'Version';
+
+-- Opt-in bot-only spectator games. The flag defaults to No, so existing games keep the automatic draw
+-- they have now; see install/1.85-1.86/update.sql.
+ALTER TABLE `wD_Games` ADD COLUMN `allowAllBots` enum('No','Yes') NOT NULL DEFAULT 'No';
+ALTER TABLE `wD_Backup_Games` ADD COLUMN `allowAllBots` enum('No','Yes') NOT NULL DEFAULT 'No';
+
+UPDATE `wD_Misc` SET `value` = '186' WHERE `name` = 'Version';

@@ -1,0 +1,29 @@
+Bot-only spectator games
+------------------------
+
+A game can be flagged allowAllBots, which skips the automatic draw that otherwise ends a game once only
+bots are left: phase changes keep being processed, so seven bots can be watched through to a
+supply-centre victory. Nothing else about the game changes.
+
+The flag is set only when a game is created, by a moderator, from botonlygamecreate.php (shown in the
+Games menu to moderators). It creates an unranked Classic NoPress game with three-day phases and adds
+seven bot accounts, one per country; the moderator watches instead of joining, and processMember::create()
+refuses human accounts for a flagged game, so it cannot be joined or taken over. Creation needs seven bot
+accounts that are not full-press dipgpt accounts and that have at least five points each; see
+lib/botonlygames.php.
+
+Existing games default to No and keep the draw rule they have now.
+
+The schema change is in install/1.85-1.86/update.sql, and a fresh install gets both columns from
+install/FullInstall/fullInstall.sql.
+
+Nothing here starts or schedules a bot process: something outside webDiplomacy has to submit the orders,
+so configure a bot client with the new game ID and API keys for the seven accounts, and run it each phase
+or schedule it separately. Keep API keys out of the repository. Unattended play also needs a continuously
+running gamemaster driver, such as the SSE service described in install/README.txt; check that phases
+advance without a browser visiting the home page before relying on it.
+
+To roll back, restore the previous application code first. The defaulted columns can stay; drop them only
+once the new code is no longer running. Existing bot-only games then follow the old automatic draw rule.
+
+Run the focused tests with php tests/bot-only-games.php.
