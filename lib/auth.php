@@ -54,7 +54,7 @@ class libAuth
 	public static function sseChannelToken($channelName)
 	{
 		$timestamp = time();
-		return md5($channelName.Config::$sseSecret.$timestamp.'generateToken').'_'.$timestamp;
+		return hash_hmac('sha256', $channelName.'|'.$timestamp, Config::$sseSecret).'_'.$timestamp;
 	}
 	public static function resourceLimiter($name, $seconds)
 	{
