@@ -35,11 +35,10 @@ const sseSecret = process.env.SSE_SECRET;
 function validateAuth(auth, channelName)
 {
 	// Code validates token generated here:
-	// api.php - SSEAuthentication 
-	// $timestamp = time();
-	// $token = md5($channelName.Config::$sseSecret.$timestamp.'generateToken').'_'.$timestamp;
+	// lib/auth.php - libAuth::sseChannelToken
+	// $token = hash_hmac('sha256', $channelName.'|'.$timestamp, Config::$sseSecret).'_'.$timestamp;
 
-	// Split auth into md5 hash and timestamp:
+	// Split auth into HMAC and timestamp:
 
 	const parts = auth.split('_');
 	if (parts.length !== 2) return false;
@@ -52,10 +51,8 @@ function validateAuth(auth, channelName)
 	const now = Math.floor(Date.now() / 1000);
 	if (Math.abs(now - timestamp) > 86400) return false;
 
-	// Generate valid md5 hash:
-	const secret = sseSecret; // Ensure Config is in scope
-	const input = channelName + secret + timestamp + 'generateToken';
-	const expectedHash = crypto.createHash('md5').update(input).digest('hex');
+	// Generate the valid HMAC:
+	const expectedHash = crypto.createHmac('sha256', sseSecret).update(`${channelName}|${timestamp}`).digest('hex');
 
 	// Check if hash matches:
 	if( expectedHash != receivedHash )
