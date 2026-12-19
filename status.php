@@ -241,6 +241,40 @@ $healthCheckResults[] = array(
 	'importance' => 2
 );
 
+// The inactive bot checks above only see whether a bot is calling the API, and a bot that can't play can keep doing
+// that: in December 2026 the full-press bots and FairBot polled for nearly two weeks with a full GPU, entering almost
+// no orders. So this checks that orders are arriving. orderStatus is blank until a member who has orders to give saves
+// them, and orderStatusChanged is set when each phase starts (processGame::generateOrders), so together they give how
+// long a bot has kept a game waiting. A few stragglers are normal, so it takes either a share of the bot's games to
+// raise the alert, or a few of them when the bot hasn't entered orders in any of its games in that time either. The
+// second is what sees a bot stop soon after it does: with phases of days, the share takes days to build up.
+define('BOT_ORDERS_LATE_HOURS', 6);
+define('BOT_ORDERS_LATE_ALERT_PERCENT', 25);
+define('BOT_ORDERS_LATE_ALERT_MINIMUM', 3);
+$tabl = $DB->sql_tabl("SELECT CASE WHEN u.username LIKE 'dipgpt%' THEN 'Full press' WHEN u.username = 'FairBot' THEN 'FairBot' ELSE 'Gunboat' END botType,
+		COUNT(*) playing,
+		COALESCE(SUM(m.orderStatus = '' AND m.orderStatusChanged < UNIX_TIMESTAMP() - ".BOT_ORDERS_LATE_HOURS."*60*60),0) late,
+		COALESCE(MAX(IF(m.orderStatus LIKE '%Saved%', m.orderStatusChanged, NULL)),0) lastOrders
+	FROM wD_Members m
+	INNER JOIN wD_Users u ON u.id = m.userID
+	INNER JOIN wD_Games g ON g.id = m.gameID
+	WHERE m.userID IN (SELECT userID FROM wD_ApiKeys WHERE isChecked = 1)
+		AND m.status = 'Playing'
+		AND g.processStatus = 'Not-processing'
+		AND g.phase IN ('Diplomacy','Retreats','Builds')
+	GROUP BY botType");
+while( list($botType, $botPlaying, $botLate, $botLastOrders) = $DB->tabl_row($tabl) )
+{
+	$botStopped = ( time() - $botLastOrders ) > BOT_ORDERS_LATE_HOURS*60*60;
+	$healthCheckResults[] = array(
+		'label' => 'Bots Playing ('.$botType.')',
+		'description' => 'Countries these bots are playing which have waited over '.BOT_ORDERS_LATE_HOURS.' hours for the bot to enter orders. (< '.BOT_ORDERS_LATE_ALERT_PERCENT.'%, or < '.BOT_ORDERS_LATE_ALERT_MINIMUM.' if it has entered no orders in that time)',
+		'active' => $botLate >= BOT_ORDERS_LATE_ALERT_MINIMUM && ( $botStopped || $botLate * 100 >= $botPlaying * BOT_ORDERS_LATE_ALERT_PERCENT ),
+		'text' => $botLate . '/' . $botPlaying . ' waiting for orders',
+		'importance' => 3
+	);
+}
+
 $healthCheckResults[] = array(
 	'label' => 'Gunboat Games (Anon)',
 	'description' => 'The number of anonymous no-press bot games running, against the limit of '.BOT_GAME_LIMIT_NOPRESS_ANONYMOUS.' botgamecreate.php allows.',
