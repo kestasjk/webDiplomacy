@@ -223,25 +223,18 @@ if( $redisOnline )
 	}
 }
 
-list($botsOfflineCount) = $DB->sql_row("SELECT COUNT(*) FROM wD_ApiKeys a WHERE isChecked = 1 AND (UNIX_TIMESTAMP() - lastHit) > 15*60");
+// The full-press bots share one process which services their accounts in turn, so while it works through a backlog an
+// account can go over 20 minutes between calls; an hour means it has really stopped.
+list($botsOfflineCount) = $DB->sql_row("SELECT COUNT(*) FROM wD_ApiKeys a WHERE isChecked = 1 AND (UNIX_TIMESTAMP() - lastHit) > 60*60");
 $healthCheckResults[] = array(
-	'label' => 'Inactive Bots (Other)',
-	'description' => 'The number of bot accounts which have not made an API call in the last 15 minutes.',
+	'label' => 'Inactive Bots',
+	'description' => 'The number of bot accounts which have not made an API call in the last 60 minutes.',
 	'active' => $botsOfflineCount > 0,
 	'text' => $botsOfflineCount . ' bots inactive',
 	'importance' => 2
 );
 
-list($botsOfflineCount) = $DB->sql_row("SELECT COUNT(*) FROM wD_ApiKeys a WHERE isChecked = 1 AND (UNIX_TIMESTAMP() - lastHit) > 15*60");
-$healthCheckResults[] = array(
-	'label' => 'Inactive Bots (Gunboat)',
-	'description' => 'The number of bot accounts which have not made an API call in the last 15 minutes.',
-	'active' => $botsOfflineCount > 0,
-	'text' => $botsOfflineCount . ' bots inactive',
-	'importance' => 2
-);
-
-// The inactive bot checks above only see whether a bot is calling the API, and a bot that can't play can keep doing
+// The inactive bot check above only sees whether a bot is calling the API, and a bot that can't play can keep doing
 // that: in December 2026 the full-press bots and FairBot polled for nearly two weeks with a full GPU, entering almost
 // no orders. So this checks that orders are arriving. orderStatus is blank until a member who has orders to give saves
 // them, and orderStatusChanged is set when each phase starts (processGame::generateOrders), so together they give how
