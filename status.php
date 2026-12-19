@@ -241,12 +241,13 @@ $healthCheckResults[] = array(
 // long a bot has kept a game waiting. A few stragglers are normal, so it takes either a share of the bot's games to
 // raise the alert, or a few of them when the bot hasn't entered orders in any of its games in that time either. The
 // second is what sees a bot stop soon after it does: with phases of days, the share takes days to build up.
-define('BOT_ORDERS_LATE_HOURS', 6);
+define('BOT_ORDERS_LATE_HOURS', 2);
+define('BOT_ORDERS_LATE_HOURS_GUNBOAT', 6);
 define('BOT_ORDERS_LATE_ALERT_PERCENT', 25);
 define('BOT_ORDERS_LATE_ALERT_MINIMUM', 3);
 $tabl = $DB->sql_tabl("SELECT CASE WHEN u.username LIKE 'dipgpt%' THEN 'Full press' WHEN u.username = 'FairBot' THEN 'FairBot' ELSE 'Gunboat' END botType,
 		COUNT(*) playing,
-		COALESCE(SUM(m.orderStatus = '' AND m.orderStatusChanged < UNIX_TIMESTAMP() - ".BOT_ORDERS_LATE_HOURS."*60*60),0) late,
+		COALESCE(SUM(m.orderStatus = '' AND m.orderStatusChanged < UNIX_TIMESTAMP() - 60*60*IF(u.username LIKE 'dipgpt%' OR u.username = 'FairBot',".BOT_ORDERS_LATE_HOURS.",".BOT_ORDERS_LATE_HOURS_GUNBOAT.")),0) late,
 		COALESCE(MAX(IF(m.orderStatus LIKE '%Saved%', m.orderStatusChanged, NULL)),0) lastOrders
 	FROM wD_Members m
 	INNER JOIN wD_Users u ON u.id = m.userID
@@ -256,16 +257,45 @@ $tabl = $DB->sql_tabl("SELECT CASE WHEN u.username LIKE 'dipgpt%' THEN 'Full pre
 		AND g.processStatus = 'Not-processing'
 		AND g.phase IN ('Diplomacy','Retreats','Builds')
 	GROUP BY botType");
+$fullPressPlaying = false;
 while( list($botType, $botPlaying, $botLate, $botLastOrders) = $DB->tabl_row($tabl) )
 {
-	$botStopped = ( time() - $botLastOrders ) > BOT_ORDERS_LATE_HOURS*60*60;
+	if( $botType == 'Full press' ) $fullPressPlaying = true;
+	$botLateHours = $botType == 'Gunboat' ? BOT_ORDERS_LATE_HOURS_GUNBOAT : BOT_ORDERS_LATE_HOURS;
+	$botStopped = ( time() - $botLastOrders ) > $botLateHours*60*60;
 	$healthCheckResults[] = array(
 		'label' => 'Bots Playing ('.$botType.')',
-		'description' => 'Countries these bots are playing which have waited over '.BOT_ORDERS_LATE_HOURS.' hours for the bot to enter orders. (< '.BOT_ORDERS_LATE_ALERT_PERCENT.'%, or < '.BOT_ORDERS_LATE_ALERT_MINIMUM.' if it has entered no orders in that time)',
+		'description' => 'Countries these bots are playing which have waited over '.$botLateHours.' hours for the bot to enter orders. (< '.BOT_ORDERS_LATE_ALERT_PERCENT.'%, or < '.BOT_ORDERS_LATE_ALERT_MINIMUM.' if it has entered no orders in that time)',
 		'active' => $botLate >= BOT_ORDERS_LATE_ALERT_MINIMUM && ( $botStopped || $botLate * 100 >= $botPlaying * BOT_ORDERS_LATE_ALERT_PERCENT ),
 		'text' => $botLate . '/' . $botPlaying . ' waiting for orders',
 		'importance' => 3
 	);
+}
+
+// With phases of days there can be most of a day with no orders due, so a full-press bot that stops can go unnoticed
+// above until the next phase starts. Its messages don't wait for phases: while it worked, in November and December 2026,
+// its longest silence was 7 hours. Finished games count for a day, so that the last message isn't lost with its game.
+define('BOT_MESSAGES_LATE_HOURS', 10);
+if( $fullPressPlaying )
+{
+	list($botLastMessage) = $DB->sql_row("SELECT MAX(gm.timeSent)
+		FROM wD_Members m
+		INNER JOIN wD_Users u ON u.id = m.userID
+		INNER JOIN wD_Games g ON g.id = m.gameID
+		INNER JOIN wD_GameMessages gm ON gm.gameID = m.gameID AND gm.fromCountryID = m.countryID
+		WHERE m.userID IN (SELECT userID FROM wD_ApiKeys WHERE isChecked = 1)
+			AND u.username LIKE 'dipgpt%'
+			AND ( g.phase <> 'Finished' OR g.finishTime > UNIX_TIMESTAMP() - 24*60*60 )");
+	if( $botLastMessage )
+	{
+		$healthCheckResults[] = array(
+			'label' => 'Bot Messages (Full press)',
+			'description' => 'Last message from the full-press bots in their games. (< '.BOT_MESSAGES_LATE_HOURS.' hours)',
+			'active' => ( time() - $botLastMessage ) > BOT_MESSAGES_LATE_HOURS*60*60,
+			'text' => libTime::timeLengthText( time() - $botLastMessage ) . ' since last message',
+			'importance' => 3
+		);
+	}
 }
 
 $healthCheckResults[] = array(
